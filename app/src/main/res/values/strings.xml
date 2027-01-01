@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">NEGM RACING</string>
+    <string name="rotate_prompt_title">يرجى تدوير الهاتف للوضع الأفقي</string>
+    <string name="rotate_prompt_subtitle">Please rotate your device to Landscape mode for the best 3D racing experience.</string>
+    <string name="start_race">START RACE</string>
+    <string name="garage">GARAGE</string>
+    <string name="cars">CARS</string>
+    <string name="tracks">TRACKS</string>
+    <string name="settings">SETTINGS</string>
+    <string name="graphics">GRAPHICS</string>
+    <string name="loading_engine">جاري تجهيز محرك NEGM 3D...</string>
+    <string name="btn_gas">تسارع</string>
+    <string name="btn_brake">فرامل</string>
+    <string name="btn_drift">انجراف</string>
+    <string name="btn_nitro">نيترو</string>
+    <string name="wrong_way">عكس الاتجاه!</string>
+    <string name="paused">متوقف</string>
+    <string name="resume">متابعة</string>
+    <string name="restart">إعادة السباق</string>
+    <string name="main_menu">القائمة الرئيسية</string>
+    <string name="next_race">السباق التالي</string>
+    <string name="race_finished">نهاية السباق</string>
+</resources>

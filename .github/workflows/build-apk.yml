@@ -1,0 +1,124 @@
+name: Build NEGM RACING APK
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Accept Android SDK licenses and install SDK 37 packages
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+
+          SDKMANAGER=$(command -v sdkmanager || find "${SDK_ROOT}/cmdline-tools" -name sdkmanager -type f | sort -V | tail -n 1)
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager not found under ${SDK_ROOT}"
+            exit 1
+          fi
+
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-37" || \
+            "$SDKMANAGER" --install "platform-tools" "platforms;android-37.0" || true
+
+          BUILD_TOOLS_PKG=$("$SDKMANAGER" --list | grep -oE 'build-tools;37\.[0-9]+\.[0-9]+' | sort -V | tail -n 1 || true)
+          if [ -n "$BUILD_TOOLS_PKG" ]; then
+            "$SDKMANAGER" --install "$BUILD_TOOLS_PKG"
+          else
+            "$SDKMANAGER" --install "build-tools;36.0.0" || true
+          fi
+
+      - name: Ensure .env file exists
+        shell: bash
+        run: |
+          if [ ! -f ".env" ] && [ -f ".env.example" ]; then
+            cp .env.example .env
+            echo "Created .env from .env.example"
+          elif [ ! -f ".env" ]; then
+            touch .env
+            echo "Created empty .env"
+          fi
+
+      - name: Restore or generate debug.keystore
+        shell: bash
+        run: |
+          if [ -f "debug.keystore.base64" ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+            echo "Restored debug.keystore from debug.keystore.base64"
+          elif [ ! -f "debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            echo "Generated new debug.keystore via keytool"
+          fi
+
+      - name: Build Debug APK
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Stage APK for upload
+        shell: bash
+        run: |
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "ERROR: APK not found at $APK_PATH"
+            exit 1
+          fi
+          cp "$APK_PATH" "NEGM-RACING-debug.apk"
+          ls -lh "NEGM-RACING-debug.apk"
+
+      - name: Upload APK to Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: NEGM-RACING-debug-apk
+          path: NEGM-RACING-debug.apk
+          if-no-files-found: error
+
+      - name: Publish APK to GitHub Releases
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          TITLE="NEGM RACING v1.0.${{ github.run_number }}"
+          NOTES="Automated Android Debug APK build from commit ${{ github.sha }} (direct install, no Play Store required)."
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" NEGM-RACING-debug.apk --clobber
+          else
+            gh release create "$TAG" NEGM-RACING-debug.apk \
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --latest
+          fi
